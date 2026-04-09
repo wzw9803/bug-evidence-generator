@@ -41,4 +41,12 @@ describe('FileUtil', () => {
     const exists = await FileUtil.exists('./non-existent-file.txt');
     expect(exists).toBe(false);
   });
+
+  it('should write and read text file', async () => {
+    const filePath = path.join(testDir, 'test.txt');
+    const content = 'test content';
+    await FileUtil.write(filePath, content);
+    const result = await FileUtil.read(filePath);
+    expect(result).toBe(content);
+  });
 });

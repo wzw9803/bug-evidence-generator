@@ -30,4 +30,11 @@ describe('Logger', () => {
     logger.step(1, 'Click button');
     expect(consoleSpy).toHaveBeenCalled();
   });
+
+  it('should log debug message', () => {
+    const consoleSpy = vi.spyOn(console, 'log');
+    const logger = new Logger();
+    logger.debug('Debug message');
+    expect(consoleSpy).toHaveBeenCalled();
+  });
 });
