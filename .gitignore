@@ -5,11 +5,4 @@ dist/
 .env
 evidence-packages/
 tmp/
-coverage//
-dist/
-*.log
-.DS_Store
-.env
-evidence-packages/
-tmp/
 coverage/
