@@ -25,8 +25,8 @@ npm run build
 
 ## 文档
 
-- [系统设计文档](../docs/superpowers/specs/2026-04-09-bug-evidence-generator-design.md)
-- [阶段 1 实现计划](./2026-04-09-bug-evidence-generator-phase1.md)
+- [系统设计文档](./docs/superpowers/specs/2026-04-09-bug-evidence-generator-design.md)
+- [阶段 1 实现计划](./docs/superpowers/plans/2026-04-09-bug-evidence-generator-phase1.md)
 
 ## 开发
 
