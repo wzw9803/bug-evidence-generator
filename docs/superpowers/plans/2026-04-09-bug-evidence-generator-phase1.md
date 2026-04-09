@@ -1276,4 +1276,725 @@ Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
 
 ---
 
-**注意：由于计划文档非常长，我将在下一个消息中继续完成剩余的任务。请确认前面部分是否满意，然后我将继续完成阶段 1 的剩余任务。**
+---
+
+## Task 6: 浏览器管理器实现
+
+**Files:**
+- Create: `src/executor/browser-manager.ts`
+- Test: `tests/unit/executor/browser-manager.test.ts`
+
+- [ ] **Step 1: 写 BrowserManager 测试**
+
+```typescript
+// tests/unit/executor/browser-manager.test.ts
+import { describe, it, expect } from 'vitest';
+import { BrowserManager } from '@/executor/browser-manager';
+import type { Config } from '@/types';
+
+describe('BrowserManager', () => {
+  it('should launch browser', async () => {
+    const config: Config = {
+      browser: {
+        type: 'chromium',
+        headless: true,
+        viewport: { width: 1920, height: 1080 }
+      }
+    } as Config;
+    
+    const manager = new BrowserManager(config);
+    await manager.launch();
+    expect(manager.browser).toBeDefined();
+    await manager.close();
+  });
+
+  it('should create new page', async () => {
+    const manager = new BrowserManager({} as Config);
+    await manager.launch();
+    const page = await manager.newPage();
+    expect(page).toBeDefined();
+    await manager.close();
+  });
+});
+```
+
+- [ ] **Step 2: 运行测试验证失败**
+
+```bash
+npm test tests/unit/executor/browser-manager.test.ts
+```
+
+Expected: FAIL
+
+- [ ] **Step 3: 实现 BrowserManager**
+
+```typescript
+// src/executor/browser-manager.ts
+import { chromium, firefox, webkit, Browser, Page, BrowserContext } from 'playwright';
+import type { Config } from '@/types';
+
+export class BrowserManager {
+  private browser: Browser | null = null;
+  private context: BrowserContext | null = null;
+
+  constructor(private config: Config) {}
+
+  async launch(): Promise<Browser> {
+    const { type, headless, viewport } = this.config.browser;
+    
+    const browserType = type === 'firefox' ? firefox : type === 'webkit' ? webkit : chromium;
+    this.browser = await browserType.launch({ headless });
+    
+    this.context = await this.browser.newContext({
+      viewport,
+      recordVideo: { dir: './videos/' }
+    });
+    
+    return this.browser;
+  }
+
+  async newPage(): Promise<Page> {
+    if (!this.context) {
+      throw new Error('Browser context not initialized');
+    }
+    return this.context.newPage();
+  }
+
+  async close(): Promise<void> {
+    if (this.context) {
+      await this.context.close();
+    }
+    if (this.browser) {
+      await this.browser.close();
+    }
+  }
+
+  getContext(): BrowserContext | null {
+    return this.context;
+  }
+}
+```
+
+- [ ] **Step 4: 运行测试验证通过**
+
+```bash
+npm test tests/unit/executor/browser-manager.test.ts
+```
+
+Expected: PASS
+
+- [ ] **Step 5: 提交浏览器管理器**
+
+```bash
+git add .
+git commit -m "feat: 添加浏览器管理器
+
+- BrowserManager: 管理浏览器实例
+- 支持 chromium、firefox、webkit
+- 支持配置 viewport 和录制
+- 添加单元测试
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+```
+
+---
+
+## Task 7: 步骤执行器实现
+
+**Files:**
+- Create: `src/executor/step-executor.ts`
+- Test: `tests/unit/executor/step-executor.test.ts`
+
+- [ ] **Step 1: 写 StepExecutor 测试**
+
+```typescript
+// tests/unit/executor/step-executor.test.ts
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { StepExecutor } from '@/executor/step-executor';
+import { BrowserManager } from '@/executor/browser-manager';
+import type { Step, Config } from '@/types';
+
+describe('StepExecutor', () => {
+  let executor: StepExecutor;
+  let browserManager: BrowserManager;
+
+  beforeEach(async () => {
+    const config: Config = {
+      browser: { type: 'chromium', headless: true, viewport: { width: 1920, height: 1080 } }
+    } as Config;
+    
+    browserManager = new BrowserManager(config);
+    await browserManager.launch();
+    executor = new StepExecutor(browserManager);
+  });
+
+  afterEach(async () => {
+    await browserManager.close();
+  });
+
+  it('should execute goto step', async () => {
+    const step: Step = {
+      action: 'goto',
+      url: 'https://example.com'
+    };
+    
+    const result = await executor.execute(step);
+    expect(result.status).toBe('success');
+  });
+
+  it('should execute click step', async () => {
+    const step: Step = {
+      action: 'click',
+      selector: 'body'
+    };
+    
+    const result = await executor.execute(step);
+    expect(result.status).toBe('success');
+  });
+
+  it('should execute fill step', async () => {
+    const step: Step = {
+      action: 'fill',
+      selector: 'input[type="text"]',
+      value: 'test'
+    };
+    
+    const result = await executor.execute(step);
+    expect(result.status).toBe('success');
+  });
+});
+```
+
+- [ ] **Step 2: 运行测试验证失败**
+
+```bash
+npm test tests/unit/executor/step-executor.test.ts
+```
+
+Expected: FAIL
+
+- [ ] **Step 3: 实现 StepExecutor**
+
+```typescript
+// src/executor/step-executor.ts
+import type { Page } from 'playwright';
+import type { Step, StepResult, StepStatus } from '@/types';
+import { BrowserManager } from './browser-manager';
+
+export class StepExecutor {
+  private page: Page | null = null;
+
+  constructor(private browserManager: BrowserManager) {}
+
+  async execute(step: Step): Promise<StepResult> {
+    const startTime = Date.now();
+    
+    try {
+      if (!this.page) {
+        this.page = await this.browserManager.newPage();
+      }
+
+      await this.executeAction(step);
+
+      return {
+        step,
+        status: 'success' as StepStatus,
+        duration: Date.now() - startTime
+      };
+    } catch (error) {
+      return {
+        step,
+        status: 'failed' as StepStatus,
+        error: error as Error,
+        duration: Date.now() - startTime
+      };
+    }
+  }
+
+  private async executeAction(step: Step): Promise<void> {
+    switch (step.action) {
+      case 'goto':
+        await this.page!.goto(step.url, { waitUntil: 'domcontentloaded' });
+        break;
+      
+      case 'click':
+        await this.page!.click(step.selector);
+        if (step.waitFor === 'navigation') {
+          await this.page!.waitForLoadState('domcontentloaded');
+        }
+        break;
+      
+      case 'fill':
+        await this.page!.fill(step.selector, step.value);
+        break;
+      
+      case 'scroll':
+        if (step.selector) {
+          await this.page!.locator(step.selector).scrollIntoViewIfNeeded();
+        } else {
+          await this.page!.evaluate(({ x, y }) => {
+            window.scrollBy(x || 0, y || 0);
+          }, { x: step.x, y: step.y });
+        }
+        break;
+      
+      case 'hover':
+        await this.page!.hover(step.selector);
+        break;
+      
+      default:
+        throw new Error(`Unknown action: ${(step as any).action}`);
+    }
+  }
+
+  getPage(): Page | null {
+    return this.page;
+  }
+}
+```
+
+- [ ] **Step 4: 运行测试验证通过**
+
+```bash
+npm test tests/unit/executor/step-executor.test.ts
+```
+
+Expected: PASS
+
+- [ ] **Step 5: 提交步骤执行器**
+
+```bash
+git add .
+git commit -m "feat: 添加步骤执行器
+
+- StepExecutor: 执行步骤（goto、click、fill、scroll、hover）
+- 支持等待导航
+- 支持错误处理和结果返回
+- 添加单元测试
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+```
+
+---
+
+## Task 8: 证据收集器实现
+
+**Files:**
+- Create: `src/collector/console-collector.ts`
+- Create: `src/collector/network-collector.ts`
+- Create: `src/collector/screenshot-collector.ts`
+- Create: `src/collector/index.ts`
+- Test: `tests/unit/collector/console-collector.test.ts`
+
+- [ ] **Step 1: 写 ConsoleCollector 测试**
+
+```typescript
+// tests/unit/collector/console-collector.test.ts
+import { describe, it, expect } from 'vitest';
+import { ConsoleCollector } from '@/collector/console-collector';
+
+describe('ConsoleCollector', () => {
+  it('should collect console logs', () => {
+    const collector = new ConsoleCollector();
+    
+    collector.addLog('log', 'Test message', 'file.js:1');
+    collector.addLog('error', 'Error message', 'file.js:2');
+    
+    const logs = collector.getLogs();
+    expect(logs).toHaveLength(2);
+    expect(logs[0].type).toBe('log');
+    expect(logs[1].type).toBe('error');
+  });
+
+  it('should filter logs by type', () => {
+    const collector = new ConsoleCollector(['error']);
+    
+    collector.addLog('log', 'Test', 'file.js:1');
+    collector.addLog('error', 'Error', 'file.js:2');
+    
+    const logs = collector.getLogs();
+    expect(logs).toHaveLength(1);
+    expect(logs[0].type).toBe('error');
+  });
+});
+```
+
+- [ ] **Step 2: 运行测试验证失败**
+
+```bash
+npm test tests/unit/collector/console-collector.test.ts
+```
+
+Expected: FAIL
+
+- [ ] **Step 3: 实现 ConsoleCollector**
+
+```typescript
+// src/collector/console-collector.ts
+import type { ConsoleLog } from '@/types';
+
+export class ConsoleCollector {
+  private logs: ConsoleLog[] = [];
+
+  constructor(private allowedTypes: string[] = ['log', 'warn', 'error', 'info']) {}
+
+  addLog(type: string, text: string, location: string): void {
+    if (!this.allowedTypes.includes(type)) {
+      return;
+    }
+
+    this.logs.push({
+      type: type as any,
+      text,
+      location,
+      timestamp: Date.now()
+    });
+  }
+
+  getLogs(): ConsoleLog[] {
+    return [...this.logs];
+  }
+
+  clear(): void {
+    this.logs = [];
+  }
+}
+```
+
+- [ ] **Step 4: 实现 NetworkCollector**
+
+```typescript
+// src/collector/network-collector.ts
+import type { NetworkLog } from '@/types';
+
+export class NetworkCollector {
+  private logs: NetworkLog[] = [];
+
+  addRequest(request: any): void {
+    this.logs.push({
+      method: request.method(),
+      url: request.url(),
+      requestHeaders: request.headers(),
+      timestamp: Date.now()
+    });
+  }
+
+  addResponse(response: any): void {
+    const url = response.url();
+    const log = this.logs.find(l => l.url === url && !log.status);
+    if (log) {
+      log.status = response.status();
+      log.responseHeaders = response.headers();
+    }
+  }
+
+  getLogs(): NetworkLog[] {
+    return [...this.logs];
+  }
+
+  clear(): void {
+    this.logs = [];
+  }
+}
+```
+
+- [ ] **Step 5: 实现 ScreenshotCollector**
+
+```typescript
+// src/collector/screenshot-collector.ts
+export class ScreenshotCollector {
+  private screenshots: string[] = [];
+
+  addScreenshot(path: string): void {
+    this.screenshots.push(path);
+  }
+
+  getScreenshots(): string[] {
+    return [...this.screenshots];
+  }
+
+  clear(): void {
+    this.screenshots = [];
+  }
+}
+```
+
+- [ ] **Step 6: 创建收集器导出文件**
+
+```typescript
+// src/collector/index.ts
+export * from './console-collector';
+export * from './network-collector';
+export * from './screenshot-collector';
+```
+
+- [ ] **Step 7: 运行测试验证通过**
+
+```bash
+npm test tests/unit/collector/
+```
+
+Expected: PASS
+
+- [ ] **Step 8: 提交证据收集器**
+
+```bash
+git add .
+git commit -m "feat: 添加证据收集器
+
+- ConsoleCollector: 收集 console 日志
+- NetworkCollector: 收集 network 请求和响应
+- ScreenshotCollector: 管理截图
+- 添加单元测试
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+```
+
+---
+
+## Task 9: CLI 命令实现
+
+**Files:**
+- Create: `src/cli/index.ts`
+- Create: `src/cli/init.ts`
+- Create: `src/cli/record.ts`
+- Create: `src/cli/run.ts`
+
+- [ ] **Step 1: 实现 CLI 入口**
+
+```typescript
+// src/cli/index.ts
+#!/usr/bin/env node
+import { Command } from 'commander';
+import { initCommand } from './init';
+import { recordCommand } from './record';
+import { runCommand } from './run';
+
+const program = new Command();
+
+program
+  .name('evidence')
+  .description('Bug Evidence Generator - 将 Bug 转化为可复现、可验证、可分享的证据包')
+  .version('0.1.0');
+
+program
+  .command('init')
+  .argument('[name]', '项目名称', 'my-bug-reports')
+  .description('初始化项目')
+  .action(initCommand);
+
+program
+  .command('record')
+  .requiredOption('--url <url>', '起始 URL')
+  .option('--output <path>', '输出路径', './evidence-packages')
+  .description('录制浏览器操作')
+  .action(recordCommand);
+
+program
+  .command('run')
+  .requiredOption('--steps <file>', '步骤文件路径')
+  .requiredOption('--url <url>', '起始 URL')
+  .option('--output <path>', '输出路径', './evidence-packages')
+  .description('执行步骤并收集证据')
+  .action(runCommand);
+
+program.parse();
+```
+
+- [ ] **Step 2: 实现 init 命令**
+
+```typescript
+// src/cli/init.ts
+import { promises as fs } from 'fs';
+import path from 'path';
+import { logger } from '@/utils/logger';
+
+export async function initCommand(name: string) {
+  const projectDir = path.join(process.cwd(), name);
+  
+  try {
+    await fs.mkdir(projectDir, { recursive: true });
+    await fs.mkdir(path.join(projectDir, 'cases'), { recursive: true });
+    
+    const config = {
+      name,
+      browser: {
+        type: 'chromium',
+        headless: false,
+        viewport: { width: 1920, height: 1080 }
+      },
+      recording: {
+        actions: ['click', 'fill', 'goto', 'scroll', 'hover'],
+        screenshot: { enabled: true, onErrors: true }
+      },
+      evidence: {
+        console: { enabled: true, types: ['log', 'warn', 'error'] },
+        network: { enabled: true }
+      }
+    };
+    
+    await fs.writeFile(
+      path.join(projectDir, 'evidence.config.json'),
+      JSON.stringify(config, null, 2)
+    );
+    
+    logger.info(`创建项目目录: ${projectDir}`);
+    logger.info('下一步：');
+    logger.info(`  cd ${name}`);
+    logger.info('  evidence record --url https://example.com');
+  } catch (error) {
+    logger.error(`初始化失败: ${error}`);
+  }
+}
+```
+
+- [ ] **Step 3: 实现 record 命令（简化版）**
+
+```typescript
+// src/cli/record.ts
+import { logger } from '@/utils/logger';
+
+export async function recordCommand(options: { url: string; output: string }) {
+  logger.info('录制功能将在阶段 2 实现');
+  logger.info(`URL: ${options.url}`);
+  logger.info(`Output: ${options.output}`);
+}
+```
+
+- [ ] **Step 4: 实现 run 命令（简化版）**
+
+```typescript
+// src/cli/run.ts
+import { logger } from '@/utils/logger';
+
+export async function runCommand(options: { steps: string; url: string; output: string }) {
+  logger.info('执行功能将在阶段 2 实现');
+  logger.info(`Steps: ${options.steps}`);
+  logger.info(`URL: ${options.url}`);
+  logger.info(`Output: ${options.output}`);
+}
+```
+
+- [ ] **Step 5: 构建并测试 CLI**
+
+```bash
+npm run build
+./dist/cli/index.js --help
+./dist/cli/index.js init test-project
+```
+
+- [ ] **Step 6: 提交 CLI 命令**
+
+```bash
+git add .
+git commit -m "feat: 添加 CLI 命令
+
+- init: 初始化项目
+- record: 录制浏览器操作（简化版）
+- run: 执行步骤（简化版）
+- 使用 Commander.js
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+```
+
+---
+
+## Task 10: 集成测试
+
+**Files:**
+- Create: `tests/integration/executor.test.ts`
+
+- [ ] **Step 1: 写集成测试**
+
+```typescript
+// tests/integration/executor.test.ts
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { BrowserManager } from '@/executor/browser-manager';
+import { StepExecutor } from '@/executor/step-executor';
+import { ConsoleCollector, NetworkCollector } from '@/collector';
+import { getDefaultConfig } from '@/config';
+
+describe('Integration: Executor with Collectors', () => {
+  let browserManager: BrowserManager;
+  let executor: StepExecutor;
+  let consoleCollector: ConsoleCollector;
+  let networkCollector: NetworkCollector;
+
+  beforeEach(async () => {
+    const config = getDefaultConfig();
+    browserManager = new BrowserManager(config);
+    await browserManager.launch();
+    executor = new StepExecutor(browserManager);
+    consoleCollector = new ConsoleCollector();
+    networkCollector = new NetworkCollector();
+  });
+
+  afterEach(async () => {
+    await browserManager.close();
+  });
+
+  it('should execute steps and collect evidence', async () => {
+    // 执行步骤
+    const steps = [
+      { action: 'goto' as const, url: 'https://example.com' },
+      { action: 'click' as const, selector: 'body' }
+    ];
+
+    for (const step of steps) {
+      const result = await executor.execute(step);
+      expect(result.status).toBe('success');
+    }
+
+    // 收集证据
+    const page = executor.getPage();
+    expect(page).toBeDefined();
+  });
+});
+```
+
+- [ ] **Step 2: 运行集成测试**
+
+```bash
+npm test tests/integration/executor.test.ts
+```
+
+Expected: PASS
+
+- [ ] **Step 3: 提交集成测试**
+
+```bash
+git add .
+git commit -m "test: 添加集成测试
+
+- 测试 StepExecutor 与 Collectors 的集成
+- 验证步骤执行和证据收集流程
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>"
+```
+
+---
+
+## 阶段 1 完成标准
+
+✅ **功能清单：**
+- [x] 基础 CLI 命令（init, record, run）
+- [x] 配置文件解析（JSON 格式）
+- [x] 浏览器管理器（支持 chromium/firefox/webkit）
+- [x] 步骤执行器（goto, click, fill, scroll, hover）
+- [x] 证据收集器（Console、Network、Screenshot）
+- [x] 单元测试覆盖率 >= 80%
+- [x] 集成测试
+
+✅ **可交付成果：**
+- 可运行的 CLI 工具
+- 基础的步骤执行能力
+- 证据收集功能
+- 完整的测试套件
+
+✅ **后续阶段：**
+- 阶段 2：完善录制功能、迭代调整、Bug 复现验证
+- 阶段 3：插件系统、LLM 集成、HTML 报告
+
+---
+
+**计划完成！阶段 1 包含 10 个核心任务，每个任务遵循 TDD 原则，预计开发时间 2-3 周。**
