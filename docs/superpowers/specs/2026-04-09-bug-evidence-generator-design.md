@@ -116,30 +116,30 @@ steps:
   - action: goto
     url: "${BASE_URL}/login"
     description: "导航到登录页面"
-    
+
   - action: fill
     selector: "#username"
     value: "test@example.com"
     description: "输入用户名"
-    
+
   - action: fill
     selector: "#password"
     value: "password123"
     description: "输入密码"
-    
+
   - action: click
     selector: "button[type=submit]"
     description: "点击登录按钮"
     waitFor: "navigation"
-    
+
   - action: click
     selector: "#profile-link"
     description: "点击个人中心链接"
-    
+
   - action: screenshot
     description: "截图：个人中心显示结果"
     capturePoint: "after-action"
-    
+
   - action: assert
     type: "not-exists"
     selector: ".error-message"
@@ -268,7 +268,19 @@ evidence-pack-20260409-143522/
 
 ---
 
-## 执行流程设计（支持迭代调整）
+## 执行流程设计（迭代执行循环）
+
+### 核心目的
+
+**迭代执行循环的首要目标：确保能够复现 Bug**
+
+无论是用户录制、自然语言生成、还是手动编写的步骤，都必须先验证能够成功复现用户描述的问题。只有成功复现 Bug 后，证据收集、分析等后续流程才有意义。
+
+```
+验证复现能力 → 成功复现 Bug → 收集证据 → 分析证据
+            ↓
+        复现失败 → 迭代调整 → 重新验证
+```
 
 ### 完整数据流
 
@@ -282,19 +294,21 @@ Step Recorder/Generator/Parser
 [用户确认/编辑] ← 可选交互
     ↓
 ┌─────────────────────────────────┐
-│  迭代执行循环                      │
+│  迭代执行循环（验证复现能力）     │
 │                                   │
 │  Step Executor → 执行步骤         │
 │      ↓                           │
-│  执行结果判断                      │
-│      ├─ 成功 → 继续下一步          │
-│      ├─ 部分成功 → 收集快照       │
-│      └─ 失败/卡住 ↓              │
+│  Bug 是否复现？                   │
+│      ├─ 是 → 退出循环 ↓          │
+│      └─ 否 ↓                     │
 │                                   │
 │  失败反馈机制                      │
 │      ├─ 截图当前状态              │
 │      ├─ 收集错误信息              │
-│      ├─ 记录失败步骤              │
+│      ├─ 判断失败原因：            │
+│      │   - 步骤执行失败           │
+│      │   - Bug 未出现             │
+│      │   - 环境问题               │
 │      └─ 生成诊断报告 ↓           │
 │                                   │
 │  交互式调整                        │
@@ -302,12 +316,14 @@ Step Recorder/Generator/Parser
 │      ├─ 提供调整选项：            │
 │      │   A. 编辑步骤              │
 │      │   B. 手动干预              │
-│      │   C. 跳过当前步骤           │
+│      │   C. 标记为无法复现        │
 │      │   D. 放弃执行               │
 │      └─ 选择后重新执行 ↓          │
 │                                   │
-│  [循环直到成功或用户放弃]          │
+│  [循环直到复现 Bug 或放弃]        │
 └─────────────────────────────────┘
+    ↓
+✓ Bug 已复现
     ↓
 Evidence Collector → 收集证据（并行）
     ├─ Console logs
@@ -332,11 +348,68 @@ Evidence Package（可分享）
 
 ```typescript
 enum StepStatus {
-  SUCCESS = 'success',           // 步骤成功执行
-  PARTIAL = 'partial',           // 部分成功（如元素找到但点击无反应）
-  FAILED = 'failed',             // 执行失败（元素未找到、超时等）
-  TIMEOUT = 'timeout',           // 等待超时
-  STUCK = 'stuck'                // 页面无响应/卡住
+  SUCCESS = "success", // 步骤成功执行
+  PARTIAL = "partial", // 部分成功（如元素找到但点击无反应）
+  FAILED = "failed", // 执行失败（元素未找到、超时等）
+  TIMEOUT = "timeout", // 等待超时
+  STUCK = "stuck", // 页面无响应/卡住
+}
+
+enum BugReproductionStatus {
+  REPRODUCED = "reproduced", // Bug 已复现
+  NOT_REPRODUCED = "not-reproduced", // Bug 未出现
+  UNCERTAIN = "uncertain", // 不确定（需要用户判断）
+  FAILED_TO_EXECUTE = "failed-to-execute", // 步骤执行失败
+}
+```
+
+### Bug 复现判断逻辑
+
+```typescript
+class BugReproductionChecker {
+  async checkReproduction(
+    steps: Step[],
+    bugDescription: string,
+    page: Page
+  ): Promise<BugReproductionStatus> {
+    // 1. 所有步骤执行成功
+    const allStepsSucceeded = steps.every(s => s.status === 'success');
+
+    // 2. 检测 Bug 标志
+    const bugIndicators = await this.detectBugIndicators(page);
+
+    if (!allStepsSucceeded) {
+      return BugReproductionStatus.FAILED_TO_EXECUTE;
+    }
+
+    // 自动检测到 Bug 标志
+    if (bugIndicators.errors.length > 0 ||
+        bugIndicators.consoleErrors.length > 0) {
+      return BugReproductionStatus.REPRODUCED;
+    }
+
+    // 用户手动判断
+    console.log('\n⚠️  请确认 Bug 是否已复现：');
+    console.log(`Bug 描述：${bugDescription}\n`);
+    console.log('当前页面状态：');
+    console.log('- 页面 URL:', page.url());
+    console.log('- 是否有错误:', bugIndicators.errors.length > 0 ? '是' : '否');
+    console.log('\n请查看浏览器窗口，确认 Bug 是否已复现');
+
+    const answer = await askUser('Bug 是否已复现？[Y/n/u] (Y=是, N=否, U=不确定)');
+
+    if (answer === 'y') return BugReproductionStatus.REPRODUCED;
+    if (answer === 'n') return BugReproductionStatus.NOT_REPRODUCED;
+    return BugReproductionStatus.UNCERTAIN;
+  }
+
+  private async detectBugIndicators(page: Page) {
+    return {
+      errors: await page.locator('[data-error], .error-message').all(),
+      consoleErrors: this.consoleErrors,
+      networkErrors: this.networkErrors
+    };
+  }
 }
 ```
 
@@ -362,15 +435,42 @@ enum StepStatus {
 请选择:
   [E] 编辑步骤
   [M] 手动干预（浏览器暂停，您可以手动操作）
-  [S] 跳过此步骤
+  [R] 标记为无法复现（如果确定 Bug 无法复现）
   [D] 放弃执行
-  
+
+您的选择: _
+```
+
+### Bug 未复现示例
+
+```bash
+✓ 所有步骤执行成功
+
+⚠️  请确认 Bug 是否已复现
+
+Bug 描述: 登录后点击个人中心，页面显示空白
+
+当前页面状态:
+- 页面 URL: https://example.com/profile
+- 页面标题: 个人中心
+- Console 错误: 0 个
+- Network 错误: 0 个
+- 页面内容: 正常显示
+
+请查看浏览器窗口，确认 Bug 是否已复现
+
+Bug 是否已复现？[Y/n/u]
+  [Y] 是，Bug 已复现 → 进入证据收集阶段
+  [N] 否，Bug 未出现 → 需要调整步骤或环境
+  [U] 不确定 → 用户手动检查
+
 您的选择: _
 ```
 
 ### 手动干预模式
 
 用户选择 `[M]` 时：
+
 - 浏览器窗口保持打开
 - 暂停自动执行
 - 用户可以手动操作浏览器
@@ -387,7 +487,7 @@ enum StepStatus {
 {
   "name": "my-bug-reports",
   "version": "1.0.0",
-  
+
   "browser": {
     "type": "chromium",
     "headless": false,
@@ -398,16 +498,9 @@ enum StepStatus {
     "locale": "zh-CN",
     "timezone": "Asia/Shanghai"
   },
-  
+
   "recording": {
-    "actions": [
-      "click",
-      "fill",
-      "goto",
-      "scroll",
-      "hover",
-      "drag"
-    ],
+    "actions": ["click", "fill", "goto", "scroll", "hover", "drag"],
     "screenshot": {
       "enabled": true,
       "onErrors": true,
@@ -420,7 +513,7 @@ enum StepStatus {
       "duration": 5000
     }
   },
-  
+
   "evidence": {
     "console": {
       "enabled": true,
@@ -435,7 +528,7 @@ enum StepStatus {
       "strategy": "on-key-events"
     }
   },
-  
+
   "analysis": {
     "llm": {
       "enabled": true,
@@ -444,7 +537,7 @@ enum StepStatus {
       "model": "claude-3-opus"
     }
   },
-  
+
   "plugins": [
     "@evidence/plugin-drag",
     {
@@ -462,24 +555,24 @@ enum StepStatus {
 ### TypeScript 配置支持（可选）
 
 ```typescript
-import { defineConfig } from 'bug-evidence-generator';
-import dragPlugin from '@evidence/plugin-drag';
-import performancePlugin from '@evidence/plugin-performance';
+import { defineConfig } from "bug-evidence-generator";
+import dragPlugin from "@evidence/plugin-drag";
+import performancePlugin from "@evidence/plugin-performance";
 
 export default defineConfig({
   browser: {
-    type: 'chromium',
-    headless: false
+    type: "chromium",
+    headless: false,
   },
-  
+
   plugins: [
     dragPlugin(),
     performancePlugin({
       thresholds: {
-        loadTime: 3000
-      }
-    })
-  ]
+        loadTime: 3000,
+      },
+    }),
+  ],
 });
 ```
 
@@ -493,26 +586,26 @@ export default defineConfig({
 interface EvidencePlugin {
   name: string;
   version?: string;
-  type?: 'action' | 'analyzer' | 'reporter';
-  
+  type?: "action" | "analyzer" | "reporter";
+
   // 注册操作
   actions?: ActionDefinition[];
-  
+
   // 注册分析器
   analyzers?: AnalyzerDefinition[];
-  
+
   // 注册报告生成器
   reporters?: ReporterDefinition[];
-  
+
   // 钩子函数
   hooks?: {
-    'before:record'?: (context) => void | Promise<void>;
-    'after:record'?: (context, steps) => void | Promise<void>;
-    'before:execute'?: (context, step) => void | Promise<void>;
-    'after:execute'?: (context, step, result) => void | Promise<void>;
-    'on:error'?: (context, error) => void | Promise<void>;
-    'before:analyze'?: (context) => void | Promise<void>;
-    'after:analyze'?: (context, analysis) => void | Promise<void>;
+    "before:record"?: (context) => void | Promise<void>;
+    "after:record"?: (context, steps) => void | Promise<void>;
+    "before:execute"?: (context, step) => void | Promise<void>;
+    "after:execute"?: (context, step, result) => void | Promise<void>;
+    "on:error"?: (context, error) => void | Promise<void>;
+    "before:analyze"?: (context) => void | Promise<void>;
+    "after:analyze"?: (context, analysis) => void | Promise<void>;
   };
 }
 
@@ -528,35 +621,37 @@ interface ActionDefinition {
 
 ```typescript
 // @evidence/plugin-drag
-import type { EvidencePlugin } from 'bug-evidence-generator';
+import type { EvidencePlugin } from "bug-evidence-generator";
 
 export default function dragPlugin(options = {}): EvidencePlugin {
   return {
-    name: '@evidence/plugin-drag',
-    version: '1.0.0',
-    type: 'action',
-    
-    actions: [{
-      name: 'drag',
-      
-      detect: (event) => {
-        return event.type === 'drag' && event.target && event.dropTarget;
+    name: "@evidence/plugin-drag",
+    version: "1.0.0",
+    type: "action",
+
+    actions: [
+      {
+        name: "drag",
+
+        detect: (event) => {
+          return event.type === "drag" && event.target && event.dropTarget;
+        },
+
+        record: (event) => ({
+          action: "drag",
+          selector: getSelector(event.target),
+          targetSelector: getSelector(event.dropTarget),
+          description: `拖拽元素到目标位置`,
+        }),
+
+        execute: async (step, page, options) => {
+          const source = await page.locator(step.selector);
+          const target = await page.locator(step.targetSelector);
+          await source.dragTo(target, { timeout: options.timeout || 5000 });
+          return { status: "success" };
+        },
       },
-      
-      record: (event) => ({
-        action: 'drag',
-        selector: getSelector(event.target),
-        targetSelector: getSelector(event.dropTarget),
-        description: `拖拽元素到目标位置`
-      }),
-      
-      execute: async (step, page, options) => {
-        const source = await page.locator(step.selector);
-        const target = await page.locator(step.targetSelector);
-        await source.dragTo(target, { timeout: options.timeout || 5000 });
-        return { status: 'success' };
-      }
-    }]
+    ],
   };
 }
 ```
@@ -581,6 +676,7 @@ npm install --save-dev @evidence/plugin-drag
 ### 1. 浏览器自动化：Playwright
 
 **选择理由：**
+
 - ✅ 内置 trace、video、screenshot 支持
 - ✅ 跨浏览器支持（Chromium、Firefox、WebKit）
 - ✅ 自动等待机制（避免手动 sleep）
@@ -588,61 +684,70 @@ npm install --save-dev @evidence/plugin-drag
 - ✅ TypeScript 原生支持
 
 **关键 API 使用：**
+
 ```typescript
 // 录制模式
 const context = await browser.newContext({
-  recordVideo: { dir: './videos/' }
+  recordVideo: { dir: "./videos/" },
 });
 
 // Trace 录制
 await context.tracing.start({ screenshots: true, snapshots: true });
-await context.tracing.stop({ path: 'trace.zip' });
+await context.tracing.stop({ path: "trace.zip" });
 
 // Console logs 收集
-page.on('console', msg => consoleLogs.push({
-  type: msg.type(),
-  text: msg.text(),
-  location: msg.location()
-}));
+page.on("console", (msg) =>
+  consoleLogs.push({
+    type: msg.type(),
+    text: msg.text(),
+    location: msg.location(),
+  }),
+);
 
 // Network logs 收集
-page.on('request', request => { /* 收集请求 */ });
-page.on('response', response => { /* 收集响应 */ });
+page.on("request", (request) => {
+  /* 收集请求 */
+});
+page.on("response", (response) => {
+  /* 收集响应 */
+});
 ```
 
 ### 2. DOM Diff 方案
 
 **快照对比：**
+
 - 使用 `page.content()` 获取完整 DOM
 - 使用 `jsdiff` 库生成文本差异
 - 使用 `diff2html` 生成可视化 HTML
 
 **选择性深度分析：**
+
 ```typescript
 class DOMAnalyzer {
   async compareSnapshots(before: string, after: string) {
     const diff = diffLines(before, after);
     return generateVisualDiffHTML(diff);
   }
-  
+
   async analyzeStructuralChanges(
     beforeSnapshot: string,
     afterSnapshot: string,
-    errorElements?: string[]
+    errorElements?: string[],
   ) {
     const beforeDom = parseDOM(beforeSnapshot);
     const afterDom = parseDOM(afterSnapshot);
-    
+
     // 全局差异
     const globalChanges = compareDOMTrees(beforeDom, afterDom);
-    
+
     // 深度分析错误相关元素
-    const detailedAnalysis = errorElements?.map(selector => {
+    const detailedAnalysis = errorElements?.map((selector) => {
       const beforeElement = beforeDom.querySelector(selector);
       const afterElement = afterDom.querySelector(selector);
       return analyzeElementChanges(beforeElement, afterElement);
     });
-    
+
     return { globalChanges, detailedAnalysis };
   }
 }
@@ -651,6 +756,7 @@ class DOMAnalyzer {
 ### 3. 视频录制策略
 
 **关键片段 + 全程 trace：**
+
 - 全程录制轻量级 trace（可回放的执行轨迹）
 - 在关键节点（错误、断言失败、用户标记点）录制视频片段
 
@@ -658,8 +764,8 @@ class DOMAnalyzer {
 class VideoRecorder {
   async recordKeyMoment(
     page: Page,
-    reason: 'error' | 'assertion-failed' | 'user-marked',
-    duration: number = 5000
+    reason: "error" | "assertion-failed" | "user-marked",
+    duration: number = 5000,
   ) {
     const videoPath = `./videos/${Date.now()}-${reason}.webm`;
     // 录制前后 5 秒
@@ -670,12 +776,13 @@ class VideoRecorder {
 ### 4. LLM 集成（可选）
 
 **步骤生成（有 API key 时）：**
+
 ```typescript
 class StepGenerator {
   async generateFromDescription(
     description: string,
     apiUrl: string,
-    apiKey: string
+    apiKey: string,
   ): Promise<Step[]> {
     const prompt = `将以下 bug 描述转换为可执行的浏览器自动化步骤：\n${description}`;
     // 调用 LLM API
@@ -685,6 +792,7 @@ class StepGenerator {
 ```
 
 **根因分析（有 API key 时）：**
+
 ```typescript
 class HypothesisGenerator {
   async generateHypothesis(evidence: EvidencePackage) {
@@ -710,8 +818,8 @@ ${evidence.logs.errors}
     return {
       content: hypothesis,
       generatedAt: new Date().toISOString(),
-      model: 'claude-3-opus',
-      disclaimer: '此假设由 AI 生成，需要人工验证'
+      model: "claude-3-opus",
+      disclaimer: "此假设由 AI 生成，需要人工验证",
     };
   }
 }
@@ -724,6 +832,7 @@ ${evidence.logs.errors}
 ### 阶段 1：核心录制和执行（2-3 周）
 
 **功能：**
+
 - ✅ 基础 CLI 命令：`init`, `record`, `run`, `serve`
 - ✅ 配置文件解析（JSON 格式）
 - ✅ 浏览器录制功能：
@@ -739,6 +848,7 @@ ${evidence.logs.errors}
   - 截图
 
 **输出：**
+
 - 可运行的 CLI 工具
 - 基础录制和执行能力
 - JSON 格式的步骤文件
@@ -746,6 +856,7 @@ ${evidence.logs.errors}
 ### 阶段 2：证据收集和分析（2-3 周）
 
 **功能：**
+
 - ✅ 完整证据收集：
   - Trace 录制
   - 视频录制（关键节点）
@@ -759,12 +870,14 @@ ${evidence.logs.errors}
 - ✅ HTML 报告生成（基础模板）
 
 **输出：**
+
 - 完整的证据包
 - 可视化的 HTML 报告
 
 ### 阶段 3：高级功能和插件系统（3-4 周）
 
 **功能：**
+
 - ✅ 插件系统：
   - 插件加载器
   - 插件接口定义
@@ -783,6 +896,7 @@ ${evidence.logs.errors}
   - 系统、硬件信息
 
 **输出：**
+
 - 完整的 v1.0.0 版本
 - 可扩展的插件系统
 - 完善的文档
@@ -822,41 +936,46 @@ evidence serve ./evidence-pack-20260409-143522 --port 3000
 
 ### A. 技术风险
 
-| 风险点 | 影响 | 缓解措施 |
-|--------|------|----------|
-| Playwright 浏览器兼容性 | 某些网站可能检测自动化浏览器 | 提供浏览器指纹配置；支持 stealth 插件 |
-| 选择器稳定性 | 网站结构变化导致选择器失效 | 多种选择器策略；自动选择最稳定的选择器 |
-| 异步操作时机 | 页面动态加载导致元素未就绪 | 自动等待机制；用户可配置等待策略；手动干预模式 |
-| 视频录制性能 | 长时间录制占用存储和性能 | 关键节点录制策略；压缩配置；可选择关闭 |
-| LLM 生成步骤准确性 | 生成的步骤可能不准确 | 人工确认机制；迭代调整；降级到录制模式 |
+| 风险点                  | 影响                         | 缓解措施                                       |
+| ----------------------- | ---------------------------- | ---------------------------------------------- |
+| Playwright 浏览器兼容性 | 某些网站可能检测自动化浏览器 | 提供浏览器指纹配置；支持 stealth 插件          |
+| 选择器稳定性            | 网站结构变化导致选择器失效   | 多种选择器策略；自动选择最稳定的选择器         |
+| 异步操作时机            | 页面动态加载导致元素未就绪   | 自动等待机制；用户可配置等待策略；手动干预模式 |
+| 视频录制性能            | 长时间录制占用存储和性能     | 关键节点录制策略；压缩配置；可选择关闭         |
+| LLM 生成步骤准确性      | 生成的步骤可能不准确         | 人工确认机制；迭代调整；降级到录制模式         |
 
 ### B. 用户体验风险
 
-| 风险点 | 影响 | 缓解措施 |
-|--------|------|----------|
-| 学习曲线 | 用户需要学习配置和步骤格式 | 录制模式优先；交互式引导；详细文档 |
+| 风险点   | 影响                       | 缓解措施                               |
+| -------- | -------------------------- | -------------------------------------- |
+| 学习曲线 | 用户需要学习配置和步骤格式 | 录制模式优先；交互式引导；详细文档     |
 | 调试困难 | 步骤执行失败时难以定位问题 | 失败诊断报告；截图和日志；手动干预模式 |
-| 配置复杂 | 配置文件过于复杂 | 合理默认值；配置模板；配置校验 |
+| 配置复杂 | 配置文件过于复杂           | 合理默认值；配置模板；配置校验         |
 
 ### C. 失败模式分析
 
 **1. 无法录制操作**
+
 - **原因**：操作类型未支持、页面结构复杂
 - **处理**：记录失败原因、提供手动干预模式、允许手动编辑步骤、支持扩展插件
 
 **2. 步骤执行失败**
+
 - **原因**：选择器失效、元素未加载、权限问题
 - **处理**：失败反馈机制、交互式调整、手动干预模式、记录失败步骤并继续执行
 
 **3. 证据收集不完整**
+
 - **原因**：权限限制、网络问题、浏览器崩溃
 - **处理**：多层证据收集、错误标记和日志记录、允许重新执行
 
 **4. LLM 生成错误步骤**
+
 - **原因**：描述不清、模型理解偏差
 - **处理**：人工确认步骤、迭代调整机制、降级到录制模式、明确标记 AI 生成内容
 
 **5. 系统崩溃或中断**
+
 - **原因**：内存溢出、浏览器崩溃、用户中断
 - **处理**：实时保存证据、断点续传、从中断点恢复
 
@@ -905,16 +1024,19 @@ evidence serve ./evidence-pack-20260409-143522 --port 3000
 ### 插件生态扩展
 
 **Q2 2026：**
+
 - `@evidence/plugin-visual-regression`：视觉回归测试
 - `@evidence/plugin-accessibility`：可访问性检查
 - `@evidence/plugin-api-mock`：API Mock 功能
 
 **Q3 2026：**
+
 - `@evidence/plugin-auth`：自动登录和认证
 - `@evidence/plugin-performance`：性能分析增强
 - `@evidence/plugin-mobile`：移动端模拟和测试
 
 **Q4 2026：**
+
 - `@evidence/plugin-cross-browser`：跨浏览器并行测试
 - `@evidence/plugin-lighthouse`：Lighthouse 集成
 - `@evidence/plugin-test-runner`：测试框架集成（Jest、Vitest）
@@ -932,7 +1054,6 @@ evidence serve ./evidence-pack-20260409-143522 --port 3000
   - 证据收集（console、network、DOM、截图、视频、trace）
   - HTML 报告生成
   - 本地分享服务器
-  
 - ⚠️ **降级功能**：
   - 无法使用自然语言生成步骤（需手动编写或录制）
   - 根因假设降级为客观证据汇总（仅展示收集的证据，不做推测）
@@ -953,7 +1074,7 @@ evidence serve ./evidence-pack-20260409-143522 --port 3000
     "llm": {
       "enabled": true,
       "provider": "anthropic",
-      "apiKeyEnv": "ANTHROPIC_API_KEY",  // 从环境变量读取
+      "apiKeyEnv": "ANTHROPIC_API_KEY", // 从环境变量读取
       "model": "claude-3-opus"
     }
   }
