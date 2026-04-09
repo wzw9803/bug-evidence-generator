@@ -1,8 +1,31 @@
 // src/utils/environment.ts
 import os from 'os';
 
+export interface OSInfo {
+  platform: string;
+  version: string;
+  arch: string;
+}
+
+export interface RuntimeInfo {
+  node: string;
+}
+
+export interface BrowserInfo {
+  name: string;
+  version: string;
+  viewport: { width: number; height: number };
+  userAgent: string;
+}
+
+export interface EnvironmentInfo {
+  os: OSInfo;
+  runtime: RuntimeInfo;
+  browser: BrowserInfo;
+}
+
 export class EnvironmentUtil {
-  static async collect() {
+  static async collect(): Promise<EnvironmentInfo> {
     return {
       os: this.getOSInfo(),
       runtime: this.getRuntimeInfo(),
@@ -10,7 +33,7 @@ export class EnvironmentUtil {
     };
   }
 
-  static getOSInfo() {
+  static getOSInfo(): OSInfo {
     return {
       platform: os.platform(),
       version: os.release(),
@@ -18,13 +41,13 @@ export class EnvironmentUtil {
     };
   }
 
-  static getRuntimeInfo() {
+  static getRuntimeInfo(): RuntimeInfo {
     return {
       node: process.version
     };
   }
 
-  static async getBrowserInfo() {
+  static async getBrowserInfo(): Promise<BrowserInfo> {
     // 将在集成 Playwright 后实现
     return {
       name: 'chromium',

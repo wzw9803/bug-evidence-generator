@@ -6,14 +6,22 @@ export class FileUtil {
     await fs.mkdir(dirPath, { recursive: true });
   }
 
-  static async writeJSON(filePath: string, data: any): Promise<void> {
-    const content = JSON.stringify(data, null, 2);
-    await fs.writeFile(filePath, content, 'utf-8');
+  static async writeJSON(filePath: string, data: unknown): Promise<void> {
+    try {
+      const content = JSON.stringify(data, null, 2);
+      await fs.writeFile(filePath, content, 'utf-8');
+    } catch (error) {
+      throw new Error(`Failed to write JSON to ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
-  static async readJSON<T = any>(filePath: string): Promise<T> {
+  static async readJSON<T = unknown>(filePath: string): Promise<T> {
     const content = await fs.readFile(filePath, 'utf-8');
-    return JSON.parse(content);
+    try {
+      return JSON.parse(content) as T;
+    } catch (error) {
+      throw new Error(`Invalid JSON in ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   static async exists(filePath: string): Promise<boolean> {
