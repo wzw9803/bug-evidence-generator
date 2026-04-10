@@ -1,5 +1,6 @@
 // src/types/bug-check.ts
-import { BugReproductionStatus } from './step';
+import { BugReproductionStatus, Step, StepResult } from './step';
+import type { Evidence } from './evidence';
 
 export interface BugCheckResult {
   status: BugReproductionStatus;
@@ -13,6 +14,14 @@ export interface BugCheckResult {
   confidence: number; // 0-1
 }
 
+export interface BugCheckContext {
+  step: Step;
+  stepResult?: StepResult;
+  evidence: Evidence;
+  bugDescription: string;
+  currentUrl?: string;
+}
+
 export interface BugCheckerConfig {
   autoDetect: boolean;
   customRules?: BugCheckRule[];
@@ -20,5 +29,5 @@ export interface BugCheckerConfig {
 
 export interface BugCheckRule {
   name: string;
-  check: (context: any) => Promise<BugCheckResult>;
+  check: (context: BugCheckContext) => Promise<BugCheckResult>;
 }

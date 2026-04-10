@@ -1,4 +1,6 @@
 // src/types/iteration.ts
+import type { Step } from './step';
+
 export enum IterationStatus {
   SUCCESS = 'success',
   FAILED = 'failed',
@@ -30,7 +32,7 @@ export type AdjustmentActionType =
 export interface AdjustmentAction {
   type: AdjustmentActionType;
   stepIndex?: number;
-  newStep?: any;
+  newStep?: Step;
   reason?: string;
 }
 
