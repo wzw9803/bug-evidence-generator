@@ -1,6 +1,4 @@
 // src/collector/dom-differ.ts
-import type { Page } from 'playwright';
-
 export interface DOMDiffResult {
   added: string[];
   removed: string[];
