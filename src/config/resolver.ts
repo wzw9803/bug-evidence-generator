@@ -36,8 +36,33 @@ export function resolveConfig(config: Partial<Config>): Config {
   return {
     ...defaultConfig,
     ...config,
-    browser: { ...defaultConfig.browser, ...config.browser },
-    recording: { ...defaultConfig.recording, ...config.recording },
-    evidence: { ...defaultConfig.evidence, ...config.evidence }
+    browser: {
+      ...defaultConfig.browser,
+      ...config.browser,
+      viewport: {
+        ...defaultConfig.browser.viewport,
+        ...config.browser?.viewport
+      }
+    },
+    recording: {
+      ...defaultConfig.recording,
+      ...config.recording,
+      screenshot: {
+        ...defaultConfig.recording.screenshot,
+        ...config.recording?.screenshot
+      }
+    },
+    evidence: {
+      ...defaultConfig.evidence,
+      ...config.evidence,
+      console: {
+        ...defaultConfig.evidence.console,
+        ...config.evidence?.console
+      },
+      network: {
+        ...defaultConfig.evidence.network,
+        ...config.evidence?.network
+      }
+    }
   };
 }
