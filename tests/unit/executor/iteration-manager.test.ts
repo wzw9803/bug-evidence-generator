@@ -111,4 +111,90 @@ describe('IterationManager', () => {
     const lastResult = manager.getLastResult();
     expect(lastResult).toEqual(result1);
   });
+
+  // Input validation tests
+  describe('input validation', () => {
+    it('should throw error when maxIterations is 0', () => {
+      expect(() => {
+        new IterationManager({ maxIterations: 0 });
+      }).toThrow('maxIterations must be greater than 0');
+    });
+
+    it('should throw error when maxIterations is negative', () => {
+      expect(() => {
+        new IterationManager({ maxIterations: -1 });
+      }).toThrow('maxIterations must be greater than 0');
+    });
+
+    it('should throw error when iterationNumber is 0', () => {
+      const manager = new IterationManager({ maxIterations: 5 });
+      manager.createContext();
+
+      expect(() => {
+        manager.recordResult({
+          iterationNumber: 0,
+          isReproduced: false,
+          status: IterationStatus.FAILED,
+          duration: 1000
+        });
+      }).toThrow('iterationNumber must be between 1 and 5');
+    });
+
+    it('should throw error when iterationNumber is negative', () => {
+      const manager = new IterationManager({ maxIterations: 5 });
+      manager.createContext();
+
+      expect(() => {
+        manager.recordResult({
+          iterationNumber: -1,
+          isReproduced: false,
+          status: IterationStatus.FAILED,
+          duration: 1000
+        });
+      }).toThrow('iterationNumber must be between 1 and 5');
+    });
+
+    it('should throw error when iterationNumber exceeds maxIterations', () => {
+      const manager = new IterationManager({ maxIterations: 5 });
+      manager.createContext();
+
+      expect(() => {
+        manager.recordResult({
+          iterationNumber: 6,
+          isReproduced: false,
+          status: IterationStatus.FAILED,
+          duration: 1000
+        });
+      }).toThrow('iterationNumber must be between 1 and 5');
+    });
+
+    it('should throw error when duration is negative', () => {
+      const manager = new IterationManager({ maxIterations: 5 });
+      manager.createContext();
+
+      expect(() => {
+        manager.recordResult({
+          iterationNumber: 1,
+          isReproduced: false,
+          status: IterationStatus.FAILED,
+          duration: -100
+        });
+      }).toThrow('duration must be non-negative');
+    });
+
+    it('should accept valid boundary values', () => {
+      const manager = new IterationManager({ maxIterations: 1 });
+      manager.createContext();
+
+      // Test with iterationNumber = 1 and duration = 0 (boundary values)
+      expect(() => {
+        manager.recordResult({
+          iterationNumber: 1,
+          isReproduced: false,
+          status: IterationStatus.FAILED,
+          duration: 0
+        });
+      }).not.toThrow();
+    });
+  });
 });

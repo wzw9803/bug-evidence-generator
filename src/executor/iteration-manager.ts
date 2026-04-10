@@ -8,7 +8,11 @@ export interface IterationManagerConfig {
 export class IterationManager {
   private context: IterationContext | null = null;
 
-  constructor(private config: IterationManagerConfig) {}
+  constructor(private config: IterationManagerConfig) {
+    if (config.maxIterations <= 0) {
+      throw new Error('maxIterations must be greater than 0');
+    }
+  }
 
   createContext(): IterationContext {
     this.context = {
@@ -22,6 +26,16 @@ export class IterationManager {
   recordResult(result: IterationResult): void {
     if (!this.context) {
       throw new Error('Iteration context not initialized');
+    }
+
+    // 验证 iterationNumber
+    if (result.iterationNumber <= 0 || result.iterationNumber > this.context.maxIterations) {
+      throw new Error(`iterationNumber must be between 1 and ${this.context.maxIterations}`);
+    }
+
+    // 验证 duration
+    if (result.duration < 0) {
+      throw new Error('duration must be non-negative');
     }
 
     this.context.results.push(result);
