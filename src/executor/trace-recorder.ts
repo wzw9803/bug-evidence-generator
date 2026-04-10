@@ -10,6 +10,10 @@ export class TraceRecorder {
   constructor(private browserManager: BrowserManager) {}
 
   async start(): Promise<void> {
+    if (this.isRecording) {
+      throw new Error('Tracing already in progress');
+    }
+
     const context = this.browserManager.getContext();
     if (!context) {
       throw new Error('Browser context not initialized');
