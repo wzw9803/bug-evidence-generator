@@ -8,7 +8,7 @@ export class DOMSnapshotCollector {
 
   async capture(page: Page, label?: string): Promise<string> {
     const html = await page.content();
-    const id = this.generateSnapshotId();
+    const id = this.generateSnapshotId(label);
 
     this.snapshots.set(id, html);
     return html;
@@ -27,8 +27,10 @@ export class DOMSnapshotCollector {
     return filePath;
   }
 
-  generateSnapshotId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  generateSnapshotId(label?: string): string {
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).slice(2, 11);
+    return label ? `${label}-${timestamp}-${random}` : `${timestamp}-${random}`;
   }
 
   getSnapshot(id: string): string | undefined {
