@@ -1,40 +1,43 @@
 // src/executor/bug-checker.ts
-import type { Page } from 'playwright';
-import type { ConsoleLog, NetworkLog } from '@/types';
-import type { BugCheckResult, BugCheckerConfig } from '@/types/bug-check';
+import type { BugCheckResult, BugCheckContext } from '@/types/bug-check';
 import { BugReproductionStatus } from '@/types';
 
 export class BugChecker {
-  constructor(private config: BugCheckerConfig) {}
+  private readonly CONFIDENCE = {
+    NO_EVIDENCE: 0.3,
+    SINGLE_ERROR: 0.8,
+    MULTIPLE_ERRORS: 0.9
+  };
 
-  async check(context: {
-    page?: Page;
-    consoleLogs?: ConsoleLog[];
-    networkLogs?: NetworkLog[];
-    screenshot?: string;
-  }): Promise<BugCheckResult> {
+  constructor() {}
+
+  async check(context: BugCheckContext): Promise<BugCheckResult> {
     const evidence: BugCheckResult['evidence'] = {};
     const signals: string[] = [];
 
+    // 从 context.evidence 提取 console 和 network 日志
+    const consoleLogs = context.evidence.console;
+    const networkLogs = context.evidence.network;
+
     // 检查 console 错误
-    const consoleErrors = context.consoleLogs?.filter(log => log.type === 'error');
-    if (consoleErrors && consoleErrors.length > 0) {
+    const consoleErrors = consoleLogs.filter(log => log.type === 'error');
+    if (consoleErrors.length > 0) {
       signals.push('console-error');
       evidence.console = consoleErrors.map(log => log.text);
     }
 
     // 检查网络错误
-    const networkErrors = context.networkLogs?.filter(
+    const networkErrors = networkLogs.filter(
       log => log.status && log.status >= 400
     );
-    if (networkErrors && networkErrors.length > 0) {
+    if (networkErrors.length > 0) {
       signals.push('network-error');
       evidence.network = networkErrors.map(log => `${log.method} ${log.url} - ${log.status}`);
     }
 
-    // 如果有截图，保存到证据中
-    if (context.screenshot) {
-      evidence.screenshot = context.screenshot;
+    // 如果有截图，保存到证据中（使用最后一张截图）
+    if (context.evidence.screenshots.length > 0) {
+      evidence.screenshot = context.evidence.screenshots[context.evidence.screenshots.length - 1];
     }
 
     // 确定状态
@@ -63,9 +66,9 @@ export class BugChecker {
   }
 
   private calculateConfidence(signals: string[]): number {
-    if (signals.length === 0) return 0.3;
-    if (signals.length >= 2) return 0.9;
-    return 0.8; // 单个错误信号时，置信度为 0.8
+    if (signals.length === 0) return this.CONFIDENCE.NO_EVIDENCE;
+    if (signals.length >= 2) return this.CONFIDENCE.MULTIPLE_ERRORS;
+    return this.CONFIDENCE.SINGLE_ERROR;
   }
 
   private generateReason(signals: string[]): string {
