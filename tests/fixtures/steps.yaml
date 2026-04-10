@@ -1,0 +1,30 @@
+# tests/fixtures/steps.yaml
+name: "登录后个人中心显示空白"
+description: "用户登录成功后点击个人中心,页面显示空白"
+steps:
+  - action: goto
+    url: "https://example.com/login"
+    description: "导航到登录页面"
+
+  - action: fill
+    selector: "#username"
+    value: "test@example.com"
+    description: "输入用户名"
+
+  - action: fill
+    selector: "#password"
+    value: "password123"
+    description: "输入密码"
+
+  - action: click
+    selector: "button[type=submit]"
+    description: "点击登录按钮"
+    waitFor: "navigation"
+
+  - action: click
+    selector: "#profile-link"
+    description: "点击个人中心链接"
+
+  - action: screenshot
+    description: "截图：个人中心显示结果"
+    capturePoint: "after-action"
