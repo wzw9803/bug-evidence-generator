@@ -16,7 +16,8 @@ export class BrowserManager {
 
     this.context = await this.browser.newContext({
       viewport,
-      recordVideo: { dir: './videos/' }
+      recordVideo: { dir: './videos/' },
+      ignoreHTTPSErrors: true  // 忽略 HTTPS 证书错误
     });
 
     return this.browser;
