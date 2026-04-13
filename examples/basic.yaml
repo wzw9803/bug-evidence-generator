@@ -1,0 +1,32 @@
+name: "示例：登录流程测试"
+description: "演示基本的步骤文件格式"
+steps:
+  - action: goto
+    url: "https://example.com"
+    description: "访问首页"
+  
+  - action: screenshot
+    description: "截图：首页"
+  
+  - action: click
+    selector: "a[href='/login']"
+    description: "点击登录链接"
+    waitFor: "navigation"
+  
+  - action: fill
+    selector: "#username"
+    value: "demo@example.com"
+    description: "输入用户名"
+  
+  - action: fill
+    selector: "#password"
+    value: "demo123"
+    description: "输入密码"
+  
+  - action: click
+    selector: "button[type=submit]"
+    description: "提交登录"
+    waitFor: "navigation"
+  
+  - action: screenshot
+    description: "截图：登录后页面"

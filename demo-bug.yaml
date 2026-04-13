@@ -1,0 +1,9 @@
+name: "演示：访问示例网站"
+description: "简单的演示流程"
+steps:
+  - action: goto
+    url: "https://example.com"
+    description: "访问示例网站"
+  
+  - action: screenshot
+    description: "截图首页"

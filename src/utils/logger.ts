@@ -23,6 +23,10 @@ export class Logger {
   step(stepNumber: number, message: string) {
     console.log(`${this.prefix} ${chalk.cyan(`Step ${stepNumber}:`)} ${message}`);
   }
+
+  success(message: string) {
+    console.log(`${this.prefix} ${chalk.green('✓')} ${message}`);
+  }
 }
 
 export const logger = new Logger();

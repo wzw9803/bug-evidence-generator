@@ -28,7 +28,7 @@ export async function recordCommand(options: { url: string; output: string }) {
     const page = await browserManager.newPage();
 
     // 开始录制 trace
-    await traceRecorder.start('./traces');
+    await traceRecorder.start();
 
     // 设置事件监听
     page.on('console', msg => {

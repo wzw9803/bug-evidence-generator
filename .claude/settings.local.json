@@ -23,7 +23,8 @@
       "mcp__ide__getDiagnostics",
       "Bash(find src:*)",
       "Bash(grep \":$\")",
-      "Bash(ls -lh src/**/*.ts)"
+      "Bash(ls -lh src/**/*.ts)",
+      "Bash(./dist/cli/index.js:*)"
     ]
   }
 }
