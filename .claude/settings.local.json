@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add:*)",
+      "Bash(git commit -m ':*)",
+      "Bash(git commit -m 'docs: 明确配置文件和步骤文件格式区别:*)",
+      "Bash(npm install:*)",
+      "Bash(git commit:*)",
+      "Bash(git diff-tree:*)",
+      "Bash(npm test:*)",
+      "Bash(pkill:*)",
+      "Bash(npx tsc:*)",
+      "Bash(git:*)",
+      "Bash(npx eslint:*)",
+      "Bash(wc:*)",
+      "Bash(npm run:*)",
+      "Bash(npx tsx:*)",
+      "Bash(timeout 20 bash:*)",
+      "Bash(npx vitest:*)",
+      "Bash(node:*)",
+      "Bash(npm:*)",
+      "Bash(nc localhost:*)",
+      "mcp__ide__getDiagnostics"
+    ]
+  }
+}
