@@ -20,7 +20,10 @@
       "Bash(node:*)",
       "Bash(npm:*)",
       "Bash(nc localhost:*)",
-      "mcp__ide__getDiagnostics"
+      "mcp__ide__getDiagnostics",
+      "Bash(find src:*)",
+      "Bash(grep \":$\")",
+      "Bash(ls -lh src/**/*.ts)"
     ]
   }
 }
