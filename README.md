@@ -1,4 +1,4 @@
-# Bug Evidence Generator
+# Bug Evidence Generator（Doing）
 
 将自然语言 Bug 描述转化为可复现、可验证、可分享的证据包。
 
