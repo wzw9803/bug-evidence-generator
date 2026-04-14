@@ -6,6 +6,7 @@ import { PackageBuilder } from '@/output/package-builder';
 import { ReportGenerator } from '@/output/report-generator';
 import { ConfigLoader } from '@/config';
 import { logger } from '@/utils/logger';
+import { FileUtil } from '@/utils/file';
 
 export async function recordCommand(options: { url: string; output: string }) {
   logger.info(`开始录制: ${options.url}`);
@@ -22,75 +23,107 @@ export async function recordCommand(options: { url: string; output: string }) {
   const screenshotCollector = new ScreenshotCollector();
   const traceRecorder = new TraceRecorder(browserManager);
 
+  let page: any = null;
+
   try {
     // 启动浏览器
     await browserManager.launch();
-    const page = await browserManager.newPage();
+    page = await browserManager.newPage();
 
     // 开始录制 trace
     await traceRecorder.start();
 
     // 设置事件监听
-    page.on('console', msg => {
+    page.on('console', (msg: any) => {
       consoleCollector.addLog(msg.type(), msg.text(), msg.location().url);
     });
 
-    page.on('request', request => {
+    page.on('request', (request: any) => {
       networkCollector.addRequest(request);
     });
 
-    page.on('response', response => {
+    page.on('response', (response: any) => {
       networkCollector.addResponse(response);
     });
 
     logger.info('浏览器已启动，开始操作...');
-    logger.info('按 Ctrl+C 结束录制');
+    logger.info('关闭浏览器窗口结束录制');
 
     // 导航到目标 URL
     await page.goto(options.url);
 
-    // 等待用户操作（实际项目中需要更复杂的交互）
+    // 等待浏览器关闭
     await new Promise(resolve => {
-      process.on('SIGINT', resolve);
+      page.on('close', resolve);
     });
 
+  } catch (error: any) {
+    logger.error(`录制过程出错: ${error.message}`);
   } finally {
-    // 停止录制
-    const tracePath = await traceRecorder.stop();
+    let tracePath: string | null = null;
+    let screenshotPath: string = '';
 
-    // 收集截图
-    const screenshotPath = `./screenshots/final-${Date.now()}.png`;
+    // 停止录制 trace
+    try {
+      tracePath = await traceRecorder.stop();
+      if (tracePath) {
+        logger.success('Trace 录制已保存');
+      }
+    } catch (error: any) {
+      logger.warn(`Trace 录制失败: ${error.message}`);
+    }
+
+    // 截图
+    try {
+      if (page && !page.isClosed()) {
+        await FileUtil.ensureDir('./screenshots');
+        screenshotPath = `./screenshots/final-${Date.now()}.png`;
+        await page.screenshot({ path: screenshotPath });
+        logger.success('截图已保存');
+      }
+    } catch (error: any) {
+      logger.warn(`截图失败: ${error.message}`);
+    }
 
     // 构建证据包
-    const builder = new PackageBuilder();
-    const packagePath = await builder.build(options.output, {
-      name: 'Recorded Bug',
-      steps: actionRecorder.getSteps(),
-      evidence: {
-        console: consoleCollector.getLogs(),
-        network: networkCollector.getLogs(),
-        errors: [],
-        screenshots: [screenshotPath],
-        tracePath
-      }
-    });
+    try {
+      const builder = new PackageBuilder();
+      const packagePath = await builder.build(options.output, {
+        name: 'Recorded Bug',
+        steps: actionRecorder.getSteps(),
+        evidence: {
+          console: consoleCollector.getLogs(),
+          network: networkCollector.getLogs(),
+          errors: [],
+          screenshots: screenshotPath ? [screenshotPath] : [],
+          tracePath: tracePath || undefined
+        }
+      });
 
-    // 生成报告
-    const reportGenerator = new ReportGenerator();
-    await reportGenerator.generate(packagePath, {
-      name: 'Recorded Bug',
-      steps: actionRecorder.getSteps(),
-      evidence: {
-        console: consoleCollector.getLogs(),
-        network: networkCollector.getLogs(),
-        errors: [],
-        screenshots: [screenshotPath]
-      }
-    });
+      const reportGenerator = new ReportGenerator();
+      await reportGenerator.generate(packagePath, {
+        name: 'Recorded Bug',
+        steps: actionRecorder.getSteps(),
+        evidence: {
+          console: consoleCollector.getLogs(),
+          network: networkCollector.getLogs(),
+          errors: [],
+          screenshots: screenshotPath ? [screenshotPath] : []
+        }
+      });
 
-    await browserManager.close();
+      logger.success(`证据包已生成: ${packagePath}`);
+      logger.info(`运行 'evidence serve ${packagePath}' 查看报告`);
+    } catch (error: any) {
+      logger.error(`生成证据包失败: ${error.message}`);
+    }
 
-    logger.success(`证据包已生成: ${packagePath}`);
-    logger.info(`运行 'evidence serve ${packagePath}' 查看报告`);
+    // 确保浏览器关闭
+    try {
+      await browserManager.close();
+      logger.info('浏览器已关闭');
+    } catch (error: any) {
+      // 忽略关闭错误
+    }
   }
 }

@@ -35,7 +35,7 @@ program
 
 program
   .command('serve')
-  .requiredOption('--path <path>', '证据包路径')
+  .argument('<path>', '证据包路径')
   .option('--port <port>', '服务器端口', '3000')
   .description('启动 HTTP 服务器分享证据')
   .action(serveCommand);

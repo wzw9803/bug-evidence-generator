@@ -9,12 +9,15 @@ export class ServeServer {
   async start(evidenceDir: string, port: number = 3000): Promise<number> {
     const app = express();
 
+    // 转换为绝对路径
+    const absoluteEvidenceDir = path.resolve(evidenceDir);
+
     // 静态文件服务
-    app.use(express.static(evidenceDir));
+    app.use(express.static(absoluteEvidenceDir));
 
     // 主页路由
     app.get('/', (req, res) => {
-      res.sendFile(path.join(evidenceDir, 'report.html'));
+      res.sendFile(path.join(absoluteEvidenceDir, 'report.html'));
     });
 
     return new Promise((resolve, reject) => {
